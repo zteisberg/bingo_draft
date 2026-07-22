@@ -1,36 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Bingo Draft
 
-## Getting Started
+A Discord-authenticated OSRS bingo team draft application. Commissioners import a clan roster from [Wise Old Man (WOM)](https://wiseoldman.net/), prepare teams and captains, run a synchronized snake draft, and export the result for CSV or Discord.
 
-First, run the development server:
+## Stack
+
+- Next.js 16 App Router, React 19, and TypeScript
+- Supabase Auth, Postgres, Row Level Security, RPCs, and Realtime
+- Wise Old Man v2 API, accessed only through server-side Next.js routes
+- Vercel for the hosted frontend
+
+## Prerequisites
+
+- Node.js 22 (`.nvmrc`)
+- Docker Desktop or another Docker-compatible runtime
+- Supabase CLI (also installed as a project dev dependency)
+
+## Quick start
+
+```bash
+nvm use
+npm install
+cp .env.example .env.local
+npm run supabase:start
+```
+
+Copy the local API URL and publishable/anon key reported by Supabase into `.env.local`, then start Next.js:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open <http://localhost:3000>. Discord sign-in requires the additional provider configuration described in [Discord OAuth](docs/discord-oauth.md).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Useful project commands:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run dev
+npm run build
+npm run lint
+npm run typecheck
+npm run test
+npm run test:e2e
+npm run supabase:reset
+npm run supabase:test
+npm run supabase:types
+```
 
-## Learn More
+## Documentation
 
-To learn more about Next.js, take a look at the following resources:
+- [Architecture](docs/architecture.md)
+- [Local development](docs/local-development.md)
+- [Discord OAuth](docs/discord-oauth.md)
+- [Hosted Supabase and Vercel deployment](docs/deployment.md)
+- [Backups and recovery](docs/backups-and-recovery.md)
+- [Draft-day runbook](docs/draft-day-runbook.md)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Security model
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Anonymous spectators can read draft boards, rosters, picks, events, and results without signing in. Discord profile records remain private to authenticated users. Captains and administrators sign in with Discord before invoking transactional Postgres RPCs; administrative access is authorized by Discord user ID through `private.admin_discord_allowlist`. Do not expose a Supabase service-role key to the browser or add it to the application environment.

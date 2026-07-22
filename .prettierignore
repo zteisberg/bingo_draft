@@ -1,0 +1,8 @@
+.next
+node_modules
+.claude
+AGENTS.md
+CLAUDE.md
+next.config.ts
+supabase/migrations
+supabase/tests
