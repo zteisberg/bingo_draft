@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Crown,
   History,
@@ -29,6 +29,26 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
   const activeTeam = view.teams.find(
     (team) => team.id === view.draft.active_team_id,
   );
+  const isCaptainTurn =
+    view.draft.status === "live" &&
+    !!activeTeam &&
+    activeTeam.captain_user_id === view.currentUserId;
+  const turnKey =
+    view.draft.status === "live" && activeTeam
+      ? `${activeTeam.id}:${view.draft.next_pick_number}`
+      : null;
+  const previousTurnKey = useRef<string | null>(turnKey);
+
+  useEffect(() => {
+    if (
+      turnKey &&
+      previousTurnKey.current &&
+      turnKey !== previousTurnKey.current
+    ) {
+      playTurnChime();
+    }
+    previousTurnKey.current = turnKey;
+  }, [turnKey]);
   const available = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const pickedIds = new Set(view.picks.map((pick) => pick.member_id));
@@ -49,7 +69,7 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
   const canPick =
     view.draft.status === "live" &&
     !!activeTeam &&
-    (view.isAdmin || activeTeam.captain_user_id === view.currentUserId);
+    (view.isAdmin || isCaptainTurn);
 
   async function pick(member: DraftMember) {
     if (!canPick || !activeTeam) return;
@@ -69,7 +89,12 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
       <RealtimeDraftSync draftId={view.draft.id} />
 
       <section
-        className={`sticky top-3 z-10 rounded-2xl border p-5 shadow-2xl backdrop-blur ${view.draft.status === "paused" ? "border-amber-300/30 bg-amber-950/90" : "border-emerald-300/25 bg-emerald-950/90"}`}
+        className={`sticky top-3 z-10 rounded-2xl border p-5 shadow-2xl backdrop-blur ${
+          view.draft.status === "paused"
+            ? "border-amber-300/30 bg-amber-950/90"
+            : `${turnKey ? "turn-glow " : ""}border-emerald-300/25 bg-emerald-950/90`
+        }`}
+        aria-live="polite"
       >
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -94,7 +119,7 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
             ) : null}
           </div>
           <div className="rounded-xl bg-black/20 px-4 py-3 text-sm text-slate-200">
-            {canPick
+            {isCaptainTurn
               ? "Your turn — select an available player."
               : view.draft.status === "paused"
                 ? "Selections are locked while paused."
@@ -385,6 +410,37 @@ function TeamColorSwatch({
 
 function normalizeTeamColor(color: string | null) {
   return color && /^#[0-9a-f]{6}$/i.test(color) ? color : "#334155";
+}
+
+function playTurnChime() {
+  const AudioContextClass =
+    window.AudioContext ||
+    (
+      window as typeof window & {
+        webkitAudioContext?: typeof AudioContext;
+      }
+    ).webkitAudioContext;
+
+  if (!AudioContextClass) return;
+
+  const context = new AudioContextClass();
+  const gain = context.createGain();
+  const now = context.currentTime;
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+  gain.connect(context.destination);
+
+  [523.25, 659.25].forEach((frequency, index) => {
+    const oscillator = context.createOscillator();
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(frequency, now);
+    oscillator.connect(gain);
+    oscillator.start(now + index * 0.08);
+    oscillator.stop(now + 0.55);
+  });
+
+  window.setTimeout(() => void context.close(), 700);
 }
 
 function ControlButton({

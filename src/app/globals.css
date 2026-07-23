@@ -97,6 +97,25 @@ select:focus-visible {
   );
 }
 
+.turn-glow {
+  animation: turn-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes turn-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 20px 50px rgba(0, 0, 0, 0.32),
+      0 0 0 1px rgba(110, 231, 183, 0.06);
+  }
+  50% {
+    box-shadow:
+      0 20px 55px rgba(0, 0, 0, 0.32),
+      0 0 26px rgba(52, 211, 153, 0.34),
+      0 0 0 1px rgba(110, 231, 183, 0.24);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
