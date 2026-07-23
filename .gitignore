@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/test-results/
 
 # next.js
 /.next/
@@ -32,7 +33,12 @@ yarn-error.log*
 
 # env files
 .env*
+*.env
 !.env.example
+
+# supabase local state
+/supabase/.branches/
+/supabase/.temp/
 
 # vercel
 .vercel

@@ -4,5 +4,7 @@ node_modules
 AGENTS.md
 CLAUDE.md
 next.config.ts
+supabase/.temp
 supabase/migrations
 supabase/tests
+test-results

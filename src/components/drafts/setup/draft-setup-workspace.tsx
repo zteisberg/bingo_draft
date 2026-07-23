@@ -73,6 +73,7 @@ export function DraftSetupWorkspace({ view }: { view: DraftView }) {
         p_group_id: payload.group.id,
         p_group_name: payload.group.name,
         p_members: payload.members,
+        p_expected_version: view.draft.state_version,
       });
     } catch (refreshError) {
       setError(draftErrorMessage(refreshError));

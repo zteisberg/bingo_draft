@@ -408,6 +408,7 @@ export type Database = {
       refresh_draft_roster: {
         Args: {
           p_draft_id: string;
+          p_expected_version: number;
           p_group_id: number;
           p_group_name: string;
           p_members: Json;

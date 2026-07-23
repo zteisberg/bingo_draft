@@ -91,10 +91,18 @@ export function CreateDraftForm() {
       if (createError) throw createError;
 
       const result = data as
-        { id?: string; draft_id?: string; slug?: string } | string;
+        | {
+            id?: string;
+            draft_id?: string;
+            slug?: string;
+            state_version?: number;
+          }
+        | string;
       const draftId =
         typeof result === "string" ? result : result.id || result.draft_id;
       if (!draftId) throw new Error("Draft was created without an ID.");
+      const stateVersion =
+        typeof result === "string" ? 0 : (result.state_version ?? 0);
 
       const { error: refreshError } = await supabase.rpc(
         "refresh_draft_roster",
@@ -103,6 +111,7 @@ export function CreateDraftForm() {
           p_group_id: selectedGroup.id,
           p_group_name: selectedGroup.name,
           p_members: groupPayload.members,
+          p_expected_version: stateVersion,
         },
       );
       if (refreshError) {
