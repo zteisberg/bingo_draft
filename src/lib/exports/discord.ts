@@ -24,14 +24,18 @@ export function buildDiscordDraft(view: DraftView) {
   const text = view.teams
     .map((team) => {
       const lines = [
-        `**${escapeDiscord(team.name)}**`,
-        `1. ${escapeDiscord(team.captainMember?.display_name || "Unassigned")} — Captain`,
+        `## ${escapeDiscord(team.name)}`,
+        `👑 **Captain:** ${escapeDiscord(team.captainMember?.display_name || "Unassigned")}`,
       ];
       view.picks
         .filter((pick) => pick.team_id === team.id)
         .forEach((pick, index) => {
+          const name = escapeDiscord(pick.member?.display_name || "Unknown");
+          const medal = ["🥇", "🥈", "🥉"][index];
           lines.push(
-            `${index + 2}. ${escapeDiscord(pick.member?.display_name || "Unknown")} — ${escapeDiscord(pick.member?.clan_rank || "Member")} (#${pick.pick_number} overall)`,
+            medal
+              ? `${medal} **${name}** — #${pick.pick_number} overall`
+              : `${index + 1}. **${name}** — #${pick.pick_number} overall`,
           );
         });
       return lines.join("\n");

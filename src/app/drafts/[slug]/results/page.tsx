@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Download, Trophy } from "lucide-react";
+import { ArrowLeft, Crown, Download, Trophy } from "lucide-react";
 import { AppHeader } from "@/components/app-header";
 import { CompletedDraftControls } from "@/components/drafts/results/completed-draft-controls";
 import { DiscordExport } from "@/components/drafts/results/discord-export";
@@ -88,15 +88,15 @@ export default async function ResultsPage({
                 </p>
                 <ol className="mt-5 space-y-2">
                   <ResultPlayer
-                    position={1}
                     name={team.captainMember?.display_name || "Unassigned"}
                     rank={team.captainMember?.clan_rank}
                     note="Captain"
+                    captain
                   />
                   {picks.map((pick, index) => (
                     <ResultPlayer
                       key={pick.id}
-                      position={index + 2}
+                      position={index + 1}
                       name={pick.member?.display_name || "Unknown"}
                       rank={pick.member?.clan_rank}
                       note={`#${pick.pick_number} overall`}
@@ -125,17 +125,23 @@ function ResultPlayer({
   name,
   rank,
   note,
+  captain = false,
 }: {
-  position: number;
+  position?: number;
   name: string;
   rank?: string;
   note: string;
+  captain?: boolean;
 }) {
   return (
     <li className="flex items-center gap-3 rounded-xl bg-slate-950/60 px-4 py-3">
-      <span className="w-6 text-center font-mono text-sm text-slate-600">
-        {position}
-      </span>
+      {captain ? (
+        <Crown className="h-4 w-6 text-amber-300" />
+      ) : (
+        <span className="w-6 text-center font-mono text-sm text-slate-600">
+          {position}
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold text-white">{name}</span>
         {rank ? (

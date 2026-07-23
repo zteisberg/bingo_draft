@@ -19,6 +19,24 @@ const view = {
       pick_number: 1,
       member: { display_name: "Player.One", clan_rank: "star" },
     },
+    {
+      id: "pick-2",
+      team_id: "team",
+      pick_number: 4,
+      member: { display_name: "Second", clan_rank: "member" },
+    },
+    {
+      id: "pick-3",
+      team_id: "team",
+      pick_number: 5,
+      member: { display_name: "Third", clan_rank: "member" },
+    },
+    {
+      id: "pick-4",
+      team_id: "team",
+      pick_number: 8,
+      member: { display_name: "Fourth", clan_rank: "member" },
+    },
   ],
 } as unknown as DraftView;
 
@@ -29,10 +47,14 @@ describe("Discord export", () => {
 
   it("formats captain and drafted player", () => {
     const [message] = buildDiscordDraft(view);
-    expect(message).toContain("**Team \\*One\\***");
-    expect(message).toContain("Cap\\_Tain — Captain");
-    expect(message).toContain("Player\\.One");
-    expect(message).toContain("#1 overall");
+    expect(message).toContain("## Team \\*One\\*");
+    expect(message).toContain("👑 **Captain:** Cap\\_Tain");
+    expect(message).toContain("🥇 **Player\\.One** — #1 overall");
+    expect(message).toContain("🥈 **Second** — #4 overall");
+    expect(message).toContain("🥉 **Third** — #5 overall");
+    expect(message).toContain("4. **Fourth** — #8 overall");
+    expect(message).not.toContain("star");
+    expect(message).not.toContain("member");
   });
 
   it("hard-splits a single line that exceeds Discord's limit", () => {
