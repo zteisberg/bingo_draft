@@ -39,7 +39,7 @@ Snake order is calculated in Postgres. Picks, undo, pause/resume, active-team ch
 
 ## Realtime
 
-The migration adds the public draft tables to the `supabase_realtime` publication. The live board subscribes to inserts on `public.draft_events` for one draft and debounces a Next.js route refresh. Realtime is a refresh signal; Postgres remains the source of truth. The UI also refreshes when a tab becomes visible and offers a manual refresh control.
+The migration adds `public.draft_events` to the `supabase_realtime` publication. The live board subscribes to inserts on that table for one draft and debounces a Next.js route refresh. Realtime is a refresh signal; Postgres remains the source of truth. The UI also refreshes when a tab becomes visible and offers a manual refresh control.
 
 ## Wise Old Man integration
 

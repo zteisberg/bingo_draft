@@ -31,6 +31,24 @@ test("realtime treats a closed channel as offline", async () => {
   );
 });
 
+test("login page exposes Discord and spectator entry points", async ({
+  page,
+}) => {
+  await page.goto("/login");
+
+  await expect(
+    page.getByRole("heading", {
+      name: "Draft night, without the spreadsheet chaos.",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Continue with Discord" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Continue as a spectator" }),
+  ).toHaveAttribute("href", "/");
+});
+
 test.describe("spectator setup", () => {
   test.skip(
     !setupSlug,

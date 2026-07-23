@@ -75,4 +75,4 @@ This fallback uses hosted authentication and real hosted data. Confirm the migra
 - Run database pgTAP tests with `npm run supabase:test`.
 - Generate local TypeScript database types with `npm run supabase:types` after schema changes.
 
-Available application checks are listed in `package.json`. Run the checks appropriate to a change before deployment; this documentation does not assert that any command has been run.
+Available application checks are listed in `package.json`. Before the first browser-backed test run, install Playwright's Chromium build with `npx playwright install chromium`, then use `npm run test:e2e`. Run the checks appropriate to a change before deployment; this documentation does not assert that any command has been run.
