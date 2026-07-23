@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { DraftingCompass, Radio, ShieldCheck } from "lucide-react";
+import { Radio, ShieldCheck } from "lucide-react";
 import { DiscordLoginButton } from "@/components/auth/discord-login-button";
+import { BrandMark } from "@/components/brand-mark";
 
 export default async function LoginPage({
   searchParams,
@@ -11,12 +12,12 @@ export default async function LoginPage({
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-5 py-16">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(217,164,65,0.18),transparent_34%),radial-gradient(circle_at_bottom_right,rgba(88,101,242,0.16),transparent_32%)]" />
-      <section className="relative w-full max-w-md rounded-3xl border border-white/10 bg-slate-950/80 p-7 shadow-2xl shadow-black/40 backdrop-blur sm:p-9">
-        <div className="mb-8 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-400 text-slate-950 shadow-lg shadow-amber-400/20">
-          <DraftingCompass className="h-7 w-7" aria-hidden="true" />
+      <section className="workshop-panel relative w-full max-w-md rounded-3xl p-7 shadow-2xl shadow-black/40 backdrop-blur sm:p-9">
+        <div className="mb-8">
+          <BrandMark />
         </div>
         <p className="mb-2 text-sm font-semibold uppercase tracking-[0.24em] text-amber-300">
-          OSRS Bingo
+          OSRS Bingo · Dad-tested
         </p>
         <h1 className="text-4xl font-bold tracking-tight text-white">
           Draft night, without the spreadsheet chaos.

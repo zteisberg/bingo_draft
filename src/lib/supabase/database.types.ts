@@ -138,7 +138,6 @@ export type Database = {
           id: string;
           name: string;
           next_pick_number: number;
-          roster_size: number;
           slug: string;
           snapshot_refreshed_at: string | null;
           started_at: string | null;
@@ -157,7 +156,6 @@ export type Database = {
           id?: string;
           name: string;
           next_pick_number?: number;
-          roster_size: number;
           slug: string;
           snapshot_refreshed_at?: string | null;
           started_at?: string | null;
@@ -176,7 +174,6 @@ export type Database = {
           id?: string;
           name?: string;
           next_pick_number?: number;
-          roster_size?: number;
           slug?: string;
           snapshot_refreshed_at?: string | null;
           started_at?: string | null;
@@ -384,12 +381,15 @@ export type Database = {
       create_draft: {
         Args: {
           p_name: string;
-          p_roster_size: number;
           p_slug: string;
           p_team_count: number;
           p_wom_group_id: number;
           p_wom_group_name: string;
         };
+        Returns: Json;
+      };
+      delete_draft: {
+        Args: { p_draft_id: string; p_expected_version: number };
         Returns: Json;
       };
       is_current_user_admin: { Args: never; Returns: boolean };

@@ -36,14 +36,18 @@ select ok(
   'profiles exposes the application profile columns'
 );
 select ok(
-  (select count(*) = 16 from information_schema.columns
+  (select count(*) = 15 from information_schema.columns
    where table_schema = 'public' and table_name = 'drafts'
      and column_name = any(array[
        'id', 'slug', 'name', 'wom_group_id', 'wom_group_name', 'team_count',
-       'roster_size', 'status', 'active_team_id', 'next_pick_number', 'state_version',
+       'status', 'active_team_id', 'next_pick_number', 'state_version',
        'snapshot_refreshed_at', 'started_at', 'completed_at', 'created_at', 'updated_at'
-     ])),
-  'drafts exposes the application draft columns'
+     ]))
+  and not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'drafts' and column_name = 'roster_size'
+  ),
+  'drafts exposes the pool-driven columns without roster_size'
 );
 select ok(
   (select count(*) = 8 from information_schema.columns
@@ -106,7 +110,8 @@ select ok(
   'anonymous spectators can read draft state without reading Discord profiles'
 );
 select ok(
-  to_regprocedure('public.create_draft(text,text,bigint,text,integer,integer)') is not null
+  to_regprocedure('public.create_draft(text,text,bigint,text,integer)') is not null
+  and to_regprocedure('public.create_draft(text,text,bigint,text,integer,integer)') is null
   and to_regprocedure('public.refresh_draft_roster(uuid,bigint,text,jsonb,bigint)') is not null
   and to_regprocedure('public.refresh_draft_roster(uuid,bigint,text,jsonb)') is null
   and to_regprocedure('public.set_members_included(uuid,uuid[],boolean,bigint)') is not null
@@ -119,13 +124,16 @@ select ok(
   and to_regprocedure('public.undo_last_pick(uuid,bigint)') is not null
   and to_regprocedure('public.set_active_team(uuid,uuid,bigint)') is not null
   and to_regprocedure('public.skip_active_team(uuid,bigint)') is not null
-  and to_regprocedure('public.reset_draft(uuid,bigint)') is not null,
+  and to_regprocedure('public.reset_draft(uuid,bigint)') is not null
+  and to_regprocedure('public.delete_draft(uuid,bigint)') is not null,
   'application-facing RPC signatures exist exactly'
 );
 select ok(
   has_function_privilege('authenticated', 'public.is_current_user_admin()', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.create_draft(text,text,bigint,text,integer)', 'EXECUTE')
   and has_function_privilege('authenticated', 'public.refresh_draft_roster(uuid,bigint,text,jsonb,bigint)', 'EXECUTE')
-  and has_function_privilege('authenticated', 'public.make_pick(uuid,uuid,bigint)', 'EXECUTE'),
+  and has_function_privilege('authenticated', 'public.make_pick(uuid,uuid,bigint)', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.delete_draft(uuid,bigint)', 'EXECUTE'),
   'authenticated users can invoke approved RPCs'
 );
 select ok(
@@ -149,29 +157,42 @@ select ok(
   'draft events are published to Supabase Realtime when the publication exists'
 );
 select ok(
-  to_regprocedure('private.next_underfilled_team(uuid,integer,uuid)') is not null,
-  'underfilled-team snake scanner exists'
+  to_regprocedure('private.next_underfilled_team(uuid,integer,uuid)') is null
+  and to_regprocedure('private.team_for_pick(uuid,integer,integer)') is not null
+  and to_regprocedure('private.next_distinct_snake_turn(uuid,integer,uuid)') is not null
+  and to_regprocedure('private.draftable_members(uuid)') is not null
+  and to_regprocedure('private.has_draftable_member(uuid)') is not null,
+  'pool-driven turn and availability helpers replace roster-capacity scanning'
 );
 select ok(
-  position('private.next_underfilled_team' in pg_get_functiondef(
+  position('private.team_for_pick' in pg_get_functiondef(
     to_regprocedure('public.make_pick(uuid,uuid,bigint)')
   )) > 0
-  and position('private.next_underfilled_team' in pg_get_functiondef(
+  and position('private.draftable_members' in pg_get_functiondef(
+    to_regprocedure('public.make_pick(uuid,uuid,bigint)')
+  )) > 0
+  and position('private.next_distinct_snake_turn' in pg_get_functiondef(
     to_regprocedure('public.skip_active_team(uuid,bigint)')
   )) > 0,
-  'pick advancement and skip both scan for an underfilled team'
+  'pick completion and skipped turns are driven by the eligible pool and snake order'
 );
 select ok(
   position('team_roster_full' in pg_get_functiondef(
     to_regprocedure('public.set_active_team(uuid,uuid,bigint)')
+  )) = 0
+  and position('no_eligible_members' in pg_get_functiondef(
+    to_regprocedure('public.set_active_team(uuid,uuid,bigint)')
   )) > 0,
-  'active-team override rejects a full roster'
+  'active-team override requires an eligible pool without a roster-fullness gate'
 );
 select ok(
-  position('draft_completed' in pg_get_functiondef(
-    to_regprocedure('public.reset_draft(uuid,bigint)')
+  (select column_default = 'false'
+   from information_schema.columns
+   where table_schema = 'public' and table_name = 'draft_members' and column_name = 'is_included')
+  and position('delete from public.drafts' in pg_get_functiondef(
+    to_regprocedure('public.delete_draft(uuid,bigint)')
   )) > 0,
-  'reset rejects completed drafts'
+  'new members default excluded and draft deletion uses the draft cascade root'
 );
 
 select * from finish();

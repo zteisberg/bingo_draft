@@ -1,8 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --background: #07111f;
-  --foreground: #eef3f8;
+  --background: #090d12;
+  --foreground: #f2eee5;
+  --surface: #121922;
+  --surface-raised: #18212c;
+  --steel: #8b98a7;
+  --brass: #d7a84a;
+  --leather: #8f5f35;
+  --border: rgba(226, 216, 194, 0.14);
+  --focus: #f2c765;
 }
 
 @theme inline {
@@ -10,6 +17,7 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-roboto-slab);
 }
 
 * {
@@ -23,19 +31,34 @@ html {
 body {
   min-height: 100vh;
   background:
+    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px),
     radial-gradient(
-      circle at 10% 0%,
-      rgba(217, 164, 65, 0.08),
-      transparent 28rem
+      circle at 8% 0%,
+      rgba(215, 168, 74, 0.14),
+      transparent 30rem
     ),
     radial-gradient(
       circle at 100% 100%,
-      rgba(30, 64, 175, 0.09),
-      transparent 34rem
+      rgba(60, 82, 108, 0.18),
+      transparent 38rem
     ),
     var(--background);
+  background-size:
+    28px 28px,
+    28px 28px,
+    auto,
+    auto,
+    auto;
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-roboto-slab), var(--font-geist-sans), sans-serif;
 }
 
 button,
@@ -45,6 +68,42 @@ select {
   outline-offset: 3px;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--focus);
+}
+
 ::selection {
-  background: rgba(251, 191, 36, 0.35);
+  background: rgba(215, 168, 74, 0.38);
+}
+
+.workshop-panel {
+  border: 1px solid var(--border);
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.045), transparent 45%),
+    rgba(18, 25, 34, 0.88);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+}
+
+.clubhouse-stripe {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(215, 168, 74, 0.09) 0,
+    rgba(215, 168, 74, 0.09) 8px,
+    transparent 8px,
+    transparent 18px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

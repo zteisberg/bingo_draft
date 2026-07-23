@@ -13,19 +13,16 @@ import {
   Undo2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-import { draftErrorMessage } from "@/lib/drafts/errors";
-import type { DraftMember, DraftView } from "@/lib/drafts/types";
-import type { Database } from "@/lib/supabase/database.types";
-
-type RpcName = keyof Database["public"]["Functions"];
 import { RealtimeDraftSync } from "@/components/drafts/live/realtime-draft-sync";
+import { useDraftMutation } from "@/hooks/use-draft-mutation";
+import type { DraftMember, DraftView } from "@/lib/drafts/types";
 
 export function LiveDraftBoard({ view }: { view: DraftView }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { command, pending, error } = useDraftMutation(
+    view.draft.state_version,
+  );
   const [overrideTeam, setOverrideTeam] = useState(
     view.draft.active_team_id || "",
   );
@@ -54,25 +51,6 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
     !!activeTeam &&
     (view.isAdmin || activeTeam.captain_user_id === view.currentUserId);
 
-  async function command<T extends RpcName>(
-    key: string,
-    rpc: T,
-    args: Database["public"]["Functions"][T]["Args"],
-  ) {
-    setPending(key);
-    setError(null);
-    const { error: commandError } = await createClient().rpc(rpc, args);
-    if (commandError) {
-      setError(draftErrorMessage(commandError));
-      setPending(null);
-      router.refresh();
-      return false;
-    }
-    router.refresh();
-    setPending(null);
-    return true;
-  }
-
   async function pick(member: DraftMember) {
     if (!canPick || !activeTeam) return;
     if (
@@ -83,7 +61,6 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
     await command(`pick-${member.id}`, "make_pick", {
       p_draft_id: view.draft.id,
       p_member_id: member.id,
-      p_expected_version: view.draft.state_version,
     });
   }
 
@@ -141,7 +118,6 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
                 onClick={() =>
                   command("pause", "pause_draft", {
                     p_draft_id: view.draft.id,
-                    p_expected_version: view.draft.state_version,
                   })
                 }
               />
@@ -153,7 +129,6 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
                 onClick={() =>
                   command("resume", "resume_draft", {
                     p_draft_id: view.draft.id,
-                    p_expected_version: view.draft.state_version,
                   })
                 }
               />
@@ -169,7 +144,6 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
               onClick={() =>
                 command("undo", "undo_last_pick", {
                   p_draft_id: view.draft.id,
-                  p_expected_version: view.draft.state_version,
                 })
               }
             />
@@ -180,7 +154,6 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
               onClick={() =>
                 command("skip", "skip_active_team", {
                   p_draft_id: view.draft.id,
-                  p_expected_version: view.draft.state_version,
                 })
               }
             />
@@ -204,7 +177,6 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
                   command("override", "set_active_team", {
                     p_draft_id: view.draft.id,
                     p_team_id: overrideTeam,
-                    p_expected_version: view.draft.state_version,
                   })
                 }
                 className="rounded-lg border border-white/10 px-3 py-2 text-sm font-semibold text-slate-200 disabled:opacity-40"
@@ -219,10 +191,12 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
               danger
               onClick={() => {
                 if (window.confirm("Reset all picks and return to setup?")) {
-                  void command("reset", "reset_draft", {
-                    p_draft_id: view.draft.id,
-                    p_expected_version: view.draft.state_version,
-                  }).then((success) => {
+                  void command(
+                    "reset",
+                    "reset_draft",
+                    { p_draft_id: view.draft.id },
+                    { refresh: false },
+                  ).then((success) => {
                     if (success) {
                       router.push(`/drafts/${view.draft.slug}/setup`);
                     }
@@ -240,8 +214,8 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
         </p>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(20rem,0.75fr)_minmax(0,1.5fr)]">
-        <section className="rounded-2xl border border-white/10 bg-white/[0.035]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(20rem,0.75fr)_minmax(0,1.5fr)]">
+        <section className="flex min-h-0 flex-col rounded-2xl border border-white/10 bg-white/[0.035] xl:sticky xl:top-36 xl:max-h-[calc(100svh-10rem)] xl:min-h-[32rem]">
           <div className="border-b border-white/10 p-5">
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-xl font-bold text-white">Available pool</h2>
@@ -257,7 +231,7 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
               />
             </label>
           </div>
-          <div className="max-h-[40rem] divide-y divide-white/5 overflow-y-auto">
+          <div className="divide-y divide-white/5 overflow-y-auto max-xl:max-h-[70svh] xl:min-h-0 xl:flex-1">
             {available.map((member) => (
               <button
                 key={member.id}
@@ -315,7 +289,9 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
                         <span className="truncate">{team.name}</span>
                       </h3>
                       <span className="text-xs text-slate-500">
-                        {1 + teamPicks.length}/{view.draft.roster_size}
+                        {teamPicks.length === 0
+                          ? "Captain only"
+                          : `Captain + ${teamPicks.length} ${teamPicks.length === 1 ? "pick" : "picks"}`}
                       </span>
                     </div>
                     <div className="mt-4 space-y-2">
