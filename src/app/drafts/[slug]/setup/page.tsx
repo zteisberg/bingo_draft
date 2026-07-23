@@ -51,8 +51,8 @@ export default async function DraftSetupPage({
               {view.draft.name}
             </h1>
             <p className="mt-2 text-slate-400">
-              {view.draft.team_count} teams · {view.draft.roster_size} players
-              per team
+              {view.draft.team_count} teams · draft until the curated pool is
+              empty
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-300">

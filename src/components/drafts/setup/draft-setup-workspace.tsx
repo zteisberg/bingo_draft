@@ -3,20 +3,18 @@
 import { useMemo, useState } from "react";
 import { Check, Eye, RefreshCw, Search, Shield, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-import { draftErrorMessage } from "@/lib/drafts/errors";
+import { useDraftMutation } from "@/hooks/use-draft-mutation";
 import type { DraftView, Team } from "@/lib/drafts/types";
-import type { Database } from "@/lib/supabase/database.types";
 
 const DEFAULT_TEAM_COLOR = "#334155";
-
-type RpcName = keyof Database["public"]["Functions"];
 
 export function DraftSetupWorkspace({ view }: { view: DraftView }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const { command, pending, error, reportError } = useDraftMutation(
+    view.draft.state_version,
+  );
   const included = view.members.filter(
     (member) => member.is_included && member.source_present,
   );
@@ -30,54 +28,37 @@ export function DraftSetupWorkspace({ view }: { view: DraftView }) {
         member.clan_rank.toLowerCase().includes(needle),
     );
   }, [query, visibleMembers]);
-  const assignedCaptainIds = new Set(
-    view.teams.map((team) => team.captain_member_id).filter(Boolean),
+  const assignedCaptains = view.teams.filter(
+    (team) => team.captain_member_id,
+  ).length;
+  const draftableCount = included.length - assignedCaptains;
+  const captainsReady = view.teams.every(
+    (team) => team.captain_user_id && team.captain_member_id,
   );
-  const ready =
-    view.teams.every(
-      (team) => team.captain_user_id && team.captain_member_id,
-    ) &&
-    included.length - assignedCaptainIds.size >=
-      view.draft.team_count * (view.draft.roster_size - 1);
-
-  async function command<T extends RpcName>(
-    key: string,
-    rpc: T,
-    args: Database["public"]["Functions"][T]["Args"],
-  ) {
-    setPending(key);
-    setError(null);
-    const { error: commandError } = await createClient().rpc(rpc, args);
-    if (commandError) {
-      setError(draftErrorMessage(commandError));
-      setPending(null);
-      return false;
-    }
-    router.refresh();
-    setPending(null);
-    return true;
-  }
+  const ready = captainsReady && draftableCount > 0;
 
   async function refreshRoster() {
-    setPending("refresh");
-    setError(null);
+    if (refreshing || pending !== null) return;
+    setRefreshing(true);
     try {
       const response = await fetch(
         `/api/wom/groups/${view.draft.wom_group_id}`,
+        { signal: AbortSignal.timeout(10_000) },
       );
       const payload = await response.json();
-      if (!response.ok)
+      if (!response.ok) {
         throw new Error(payload.error || "Roster refresh failed.");
+      }
       await command("refresh", "refresh_draft_roster", {
         p_draft_id: view.draft.id,
         p_group_id: payload.group.id,
         p_group_name: payload.group.name,
         p_members: payload.members,
-        p_expected_version: view.draft.state_version,
       });
     } catch (refreshError) {
-      setError(draftErrorMessage(refreshError));
-      setPending(null);
+      reportError(refreshError);
+    } finally {
+      setRefreshing(false);
     }
   }
 
@@ -93,26 +74,27 @@ export function DraftSetupWorkspace({ view }: { view: DraftView }) {
         </div>
       ) : null}
 
-      <div className="grid gap-8 xl:grid-cols-[minmax(0,1.4fr)_minmax(22rem,0.8fr)]">
-        <section className="rounded-2xl border border-white/10 bg-white/[0.035]">
+      <div className="grid items-stretch gap-8 xl:min-h-[calc(100svh-12rem)] xl:grid-cols-[minmax(0,1.4fr)_minmax(22rem,0.8fr)]">
+        <section className="flex min-h-0 flex-col rounded-2xl border border-white/10 bg-white/[0.035]">
           <div className="flex flex-col gap-4 border-b border-white/10 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-xl font-bold text-white">
                 {view.isAdmin ? "Draft pool" : "Eligible draft pool"}
               </h2>
               <p className="mt-1 text-sm text-slate-400">
-                {included.length} of {view.members.length} members included
+                {included.length} included · {assignedCaptains} captains ·{" "}
+                {draftableCount} draftable
               </p>
             </div>
             {view.isAdmin ? (
               <button
                 type="button"
                 onClick={refreshRoster}
-                disabled={pending !== null}
+                disabled={pending !== null || refreshing}
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-white/5 disabled:opacity-50"
               >
                 <RefreshCw
-                  className={`h-4 w-4 ${pending === "refresh" ? "animate-spin" : ""}`}
+                  className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
                 />
                 Refresh WOM
               </button>
@@ -129,7 +111,7 @@ export function DraftSetupWorkspace({ view }: { view: DraftView }) {
               />
             </label>
           </div>
-          <div className="max-h-[42rem] divide-y divide-white/5 overflow-y-auto">
+          <div className="divide-y divide-white/5 overflow-y-auto max-xl:max-h-[70svh] xl:min-h-0 xl:flex-1">
             {filtered.map((member) => {
               const captainTeam = view.teams.find(
                 (team) => team.captain_member_id === member.id,
@@ -153,7 +135,6 @@ export function DraftSetupWorkspace({ view }: { view: DraftView }) {
                           p_draft_id: view.draft.id,
                           p_member_ids: [member.id],
                           p_included: !member.is_included,
-                          p_expected_version: view.draft.state_version,
                         })
                       }
                       className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${member.is_included ? "border-emerald-400 bg-emerald-400 text-slate-950" : "border-slate-600 bg-transparent text-transparent"} disabled:cursor-not-allowed disabled:opacity-50`}
@@ -232,11 +213,8 @@ export function DraftSetupWorkspace({ view }: { view: DraftView }) {
                     RuneScape captain on every team
                   </li>
                   <li>
-                    {included.length - assignedCaptainIds.size >=
-                    view.draft.team_count * (view.draft.roster_size - 1)
-                      ? "✓"
-                      : "○"}{" "}
-                    Enough eligible players to fill every roster
+                    {draftableCount > 0 ? "✓" : "○"} At least one included
+                    non-captain to draft
                   </li>
                 </ul>
               </div>
@@ -246,10 +224,12 @@ export function DraftSetupWorkspace({ view }: { view: DraftView }) {
                 type="button"
                 disabled={!ready || pending !== null}
                 onClick={async () => {
-                  const success = await command("start", "start_draft", {
-                    p_draft_id: view.draft.id,
-                    p_expected_version: view.draft.state_version,
-                  });
+                  const success = await command(
+                    "start",
+                    "start_draft",
+                    { p_draft_id: view.draft.id },
+                    { refresh: false },
+                  );
                   if (success) router.push(`/drafts/${view.draft.slug}`);
                 }}
                 className="mt-5 w-full rounded-xl bg-amber-400 px-4 py-3 font-bold text-slate-950 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
@@ -279,11 +259,7 @@ type TeamSetupCardProps = {
   team: Team;
   view: DraftView;
   pending: string | null;
-  command: <T extends RpcName>(
-    key: string,
-    rpc: T,
-    args: Database["public"]["Functions"][T]["Args"],
-  ) => Promise<boolean>;
+  command: ReturnType<typeof useDraftMutation>["command"];
 };
 
 function TeamSetupCard({ team, view, pending, command }: TeamSetupCardProps) {
@@ -362,7 +338,6 @@ function TeamSetupCard({ team, view, pending, command }: TeamSetupCardProps) {
                   p_team_id: team.id,
                   p_name: name.trim(),
                   p_color: color,
-                  p_expected_version: view.draft.state_version,
                 })
               }
               className="rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 disabled:opacity-30"
@@ -422,7 +397,6 @@ function TeamSetupCard({ team, view, pending, command }: TeamSetupCardProps) {
                 p_team_id: team.id,
                 p_user_id: userId,
                 p_member_id: memberId,
-                p_expected_version: view.draft.state_version,
               })
             }
             className="mt-3 w-full rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold text-white hover:bg-white/15 disabled:opacity-30"

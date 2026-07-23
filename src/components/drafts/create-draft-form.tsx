@@ -45,6 +45,7 @@ export function CreateDraftForm() {
     try {
       const response = await fetch(
         `/api/wom/groups?name=${encodeURIComponent(groupQuery.trim())}`,
+        { signal: AbortSignal.timeout(10_000) },
       );
       const payload = await response.json();
       if (!response.ok) {
@@ -65,11 +66,16 @@ export function CreateDraftForm() {
       return;
     }
 
-    const formData = new FormData(event.currentTarget);
+    const teamCount = Number(
+      new FormData(event.currentTarget).get("teamCount"),
+    );
+    let createdDraftId: string | null = null;
     setPending(true);
     setError(null);
     try {
-      const groupResponse = await fetch(`/api/wom/groups/${selectedGroup.id}`);
+      const groupResponse = await fetch(`/api/wom/groups/${selectedGroup.id}`, {
+        signal: AbortSignal.timeout(10_000),
+      });
       const groupPayload = (await groupResponse.json()) as GroupDetails & {
         error?: string;
       };
@@ -80,14 +86,15 @@ export function CreateDraftForm() {
       }
 
       const supabase = createClient();
-      const { data, error: createError } = await supabase.rpc("create_draft", {
-        p_name: name.trim(),
-        p_slug: slug,
-        p_wom_group_id: selectedGroup.id,
-        p_wom_group_name: selectedGroup.name,
-        p_team_count: Number(formData.get("teamCount")),
-        p_roster_size: Number(formData.get("rosterSize")),
-      });
+      const { data, error: createError } = await supabase
+        .rpc("create_draft", {
+          p_name: name.trim(),
+          p_slug: slug,
+          p_wom_group_id: selectedGroup.id,
+          p_wom_group_name: selectedGroup.name,
+          p_team_count: teamCount,
+        })
+        .abortSignal(AbortSignal.timeout(12_000));
       if (createError) throw createError;
 
       const result = data as
@@ -101,29 +108,31 @@ export function CreateDraftForm() {
       const draftId =
         typeof result === "string" ? result : result.id || result.draft_id;
       if (!draftId) throw new Error("Draft was created without an ID.");
+      createdDraftId = draftId;
       const stateVersion =
         typeof result === "string" ? 0 : (result.state_version ?? 0);
 
-      const { error: refreshError } = await supabase.rpc(
-        "refresh_draft_roster",
-        {
+      const { error: refreshError } = await supabase
+        .rpc("refresh_draft_roster", {
           p_draft_id: draftId,
           p_group_id: selectedGroup.id,
           p_group_name: selectedGroup.name,
           p_members: groupPayload.members,
           p_expected_version: stateVersion,
-        },
-      );
-      if (refreshError) {
-        router.push(`/drafts/${slug}/setup?import=failed`);
-        router.refresh();
-        return;
-      }
+        })
+        .abortSignal(AbortSignal.timeout(12_000));
+      if (refreshError) throw refreshError;
 
       router.push(`/drafts/${slug}/setup`);
       router.refresh();
     } catch (submitError) {
+      if (createdDraftId) {
+        router.push(`/drafts/${slug}/setup?import=failed`);
+        router.refresh();
+        return;
+      }
       setError(draftErrorMessage(submitError));
+    } finally {
       setPending(false);
     }
   }
@@ -164,7 +173,7 @@ export function CreateDraftForm() {
             />
           </div>
         </label>
-        <label className="space-y-2">
+        <label className="space-y-2 sm:col-span-2">
           <span className="text-sm font-semibold text-slate-200">Teams</span>
           <input
             name="teamCount"
@@ -175,20 +184,10 @@ export function CreateDraftForm() {
             required
             className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 text-white focus:border-amber-300"
           />
-        </label>
-        <label className="space-y-2">
-          <span className="text-sm font-semibold text-slate-200">
-            Players per team
+          <span className="block text-xs text-slate-500">
+            Team sizes will be determined by however many players you include in
+            the pool.
           </span>
-          <input
-            name="rosterSize"
-            type="number"
-            min={1}
-            max={20}
-            defaultValue={5}
-            required
-            className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 text-white focus:border-amber-300"
-          />
         </label>
       </div>
 

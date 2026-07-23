@@ -15,7 +15,6 @@ export type Draft = {
   wom_group_id: number;
   wom_group_name: string;
   team_count: number;
-  roster_size: number;
   status: DraftStatus;
   active_team_id: string | null;
   next_pick_number: number;

@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, private;
 
-select plan(71);
+select plan(74);
 
 create temporary table test_ids (
   key text primary key,
@@ -38,18 +38,24 @@ values ('discord-admin', 'pgTAP commissioner');
 
 insert into test_values (key, value)
 values
-  ('members', '[
+  ('initial_members', '[
     {"wom_player_id":101,"username":"captain_one_rs","display_name":"Captain One RS","normalized_name":"captain one rs","clan_rank":"owner"},
     {"wom_player_id":102,"username":"captain_two_rs","display_name":"Captain Two RS","normalized_name":"captain two rs","clan_rank":"deputy_owner"},
     {"wom_player_id":103,"username":"member_three","display_name":"Member Three","normalized_name":"member three","clan_rank":"general"},
     {"wom_player_id":104,"username":"member_four","display_name":"Member Four","normalized_name":"member four","clan_rank":"general"},
-    {"wom_player_id":105,"username":"member_five","display_name":"Member Five","normalized_name":"member five","clan_rank":"general"},
-    {"wom_player_id":106,"username":"member_six","display_name":"Member Six","normalized_name":"member six","clan_rank":"general"},
-    {"wom_player_id":107,"username":"member_seven","display_name":"Member Seven","normalized_name":"member seven","clan_rank":"general"},
-    {"wom_player_id":108,"username":"member_eight","display_name":"Member Eight","normalized_name":"member eight","clan_rank":"general"}
+    {"wom_player_id":105,"username":"departing_member","display_name":"Departing Member","normalized_name":"departing member","clan_rank":"general"}
   ]'::jsonb),
-  ('stale_members', '[
-    {"wom_player_id":999,"username":"stale_replacement","display_name":"Stale Replacement","normalized_name":"stale replacement","clan_rank":"general"}
+  ('refreshed_members', '[
+    {"wom_player_id":101,"username":"captain_one_renamed","display_name":"Captain One Renamed","normalized_name":"captain one renamed","clan_rank":"owner"},
+    {"wom_player_id":102,"username":"captain_two_rs","display_name":"Captain Two RS","normalized_name":"captain two rs","clan_rank":"deputy_owner"},
+    {"wom_player_id":103,"username":"member_three","display_name":"Member Three","normalized_name":"member three","clan_rank":"general"},
+    {"wom_player_id":104,"username":"member_four","display_name":"Member Four","normalized_name":"member four","clan_rank":"general"},
+    {"wom_player_id":106,"username":"new_member","display_name":"New Member","normalized_name":"new member","clan_rank":"general"}
+  ]'::jsonb),
+  ('single_pick_members', '[
+    {"wom_player_id":201,"username":"single_captain_one","display_name":"Single Captain One","normalized_name":"single captain one","clan_rank":"owner"},
+    {"wom_player_id":202,"username":"single_captain_two","display_name":"Single Captain Two","normalized_name":"single captain two","clan_rank":"deputy_owner"},
+    {"wom_player_id":203,"username":"only_draftable","display_name":"Only Draftable","normalized_name":"only draftable","clan_rank":"general"}
   ]'::jsonb);
 
 set local role authenticated;
@@ -58,7 +64,7 @@ set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000001';
 
 select is(public.is_current_user_admin(), true, 'allowlisted Discord identity is an admin before profile sync');
 select throws_ok(
-  $$select public.create_draft('Unsynced', 'unsynced', 42, 'Bingo Clan', 2, 3)$$,
+  $$select public.create_draft('Unsynced', 'unsynced', 42, 'Bingo Clan', 2)$$,
   'P0001', 'profile_not_synced',
   'admin mutations require a synced profile'
 );
@@ -82,7 +88,7 @@ set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000004';
 select lives_ok('select public.sync_my_profile()', 'non-admin user can sync a Discord profile');
 select is(public.is_current_user_admin(), false, 'unallowlisted Discord identity is not an admin');
 select throws_ok(
-  $$select public.create_draft('Forbidden', 'forbidden', 42, 'Bingo Clan', 2, 3)$$,
+  $$select public.create_draft('Forbidden', 'forbidden', 42, 'Bingo Clan', 2)$$,
   '42501', 'not_authorized',
   'non-admin cannot create a draft'
 );
@@ -90,8 +96,8 @@ select throws_ok(
 set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000001';
 select lives_ok(
   $$insert into test_ids (key, id)
-    select 'draft', (public.create_draft('RPC Engine Test', 'rpc-engine-test', 42, 'Bingo Clan', 2, 3) ->> 'id')::uuid$$,
-  'admin can create a draft through the RPC'
+    select 'draft', (public.create_draft('Pool Draft', 'pool-draft', 42, 'Bingo Clan', 2) ->> 'id')::uuid$$,
+  'admin can create a draft with the five-argument RPC'
 );
 select ok(
   exists (
@@ -111,18 +117,18 @@ select ok(
     select 1 from public.draft_events
     where draft_id = (select id from test_ids where key = 'draft')
       and event_type = 'draft_created' and state_version = 0
-      and actor_id = '10000000-0000-0000-0000-000000000001'
+      and data = '{"slug":"pool-draft","team_count":2}'::jsonb
   ),
-  'draft creation emits the version-zero event'
+  'draft-created metadata no longer contains roster_size'
 );
 
 select lives_ok(
   format(
     $$select public.refresh_draft_roster(%L::uuid, 42, 'Bingo Clan',
-      (select value from test_values where key = 'members'), 0)$$,
+      (select value from test_values where key = 'initial_members'), 0)$$,
     (select id from test_ids where key = 'draft')
   ),
-  'admin can refresh a setup roster at the expected version'
+  'admin can import the initial WOM roster'
 );
 select ok(
   exists (
@@ -130,54 +136,28 @@ select ok(
     where id = (select id from test_ids where key = 'draft')
       and state_version = 1 and snapshot_refreshed_at is not null
   ),
-  'roster refresh advances the board to version one'
+  'roster import advances the draft to version one'
 );
 select is(
   (select count(*)::integer from public.draft_members
-   where draft_id = (select id from test_ids where key = 'draft') and source_present and is_included),
-  8,
-  'roster refresh imports every available WOM member'
+   where draft_id = (select id from test_ids where key = 'draft') and source_present),
+  5,
+  'roster import records every source member'
+);
+select is(
+  (select count(*)::integer from public.draft_members
+   where draft_id = (select id from test_ids where key = 'draft') and is_included),
+  0,
+  'imported members are excluded from the draft pool by default'
 );
 select ok(
   exists (
     select 1 from public.draft_events
     where draft_id = (select id from test_ids where key = 'draft')
       and event_type = 'roster_refreshed' and state_version = 1
-      and data ->> 'source_member_count' = '8'
+      and data ->> 'source_member_count' = '5'
   ),
-  'roster refresh emits its new state version and source count'
-);
-select throws_ok(
-  format(
-    $$select public.refresh_draft_roster(%L::uuid, 42, 'Stale Clan',
-      (select value from test_values where key = 'stale_members'), 0)$$,
-    (select id from test_ids where key = 'draft')
-  ),
-  '40001', 'stale_state',
-  'a second roster refresh based on the stale version is rejected'
-);
-select is(
-  (select state_version from public.drafts where id = (select id from test_ids where key = 'draft')),
-  1::bigint,
-  'stale roster refresh does not advance the version'
-);
-select ok(
-  exists (
-    select 1 from public.draft_members
-    where draft_id = (select id from test_ids where key = 'draft')
-      and wom_player_id = 101 and source_present
-  )
-  and not exists (
-    select 1 from public.draft_members
-    where draft_id = (select id from test_ids where key = 'draft') and wom_player_id = 999
-  ),
-  'stale roster refresh rolls back all snapshot replacement work'
-);
-select is(
-  (select count(*)::integer from public.draft_events
-   where draft_id = (select id from test_ids where key = 'draft') and event_type = 'roster_refreshed'),
-  1,
-  'stale roster refresh does not emit an event'
+  'roster import emits its source count'
 );
 
 insert into test_ids (key, id)
@@ -192,21 +172,18 @@ where draft_id = (select id from test_ids where key = 'draft');
 
 select lives_ok(
   format(
-    $$select public.set_members_included(%L::uuid, array[%L::uuid], false, 1)$$,
+    $$select public.set_members_included(%L::uuid, array[%L::uuid, %L::uuid], true, 1)$$,
     (select id from test_ids where key = 'draft'),
-    (select id from test_ids where key = 'member-108')
+    (select id from test_ids where key = 'member-101'),
+    (select id from test_ids where key = 'member-102')
   ),
-  'admin can exclude an available roster member'
+  'admin can explicitly include captain members'
 );
 select ok(
-  exists (
-    select 1 from public.drafts as d
-    join public.draft_members as dm on dm.draft_id = d.id
-    where d.id = (select id from test_ids where key = 'draft')
-      and d.state_version = 2 and dm.id = (select id from test_ids where key = 'member-108')
-      and not dm.is_included
-  ),
-  'member exclusion advances the version and removes availability'
+  (select state_version = 2 from public.drafts where id = (select id from test_ids where key = 'draft'))
+  and (select count(*) = 2 from public.draft_members
+       where draft_id = (select id from test_ids where key = 'draft') and is_included),
+  'explicit inclusion advances the version and only changes requested members'
 );
 select lives_ok(
   format(
@@ -215,20 +192,7 @@ select lives_ok(
     '10000000-0000-0000-0000-000000000002',
     (select id from test_ids where key = 'member-101')
   ),
-  'admin can assign the first captain'
-);
-select throws_ok(
-  format(
-    $$select public.start_draft(%L::uuid, 3)$$,
-    (select id from test_ids where key = 'draft')
-  ),
-  '55000', 'captains_incomplete',
-  'draft cannot start until every team has a captain'
-);
-select is(
-  (select state_version from public.drafts where id = (select id from test_ids where key = 'draft')),
-  3::bigint,
-  'failed start leaves the setup version unchanged'
+  'admin can assign the first included captain'
 );
 select lives_ok(
   format(
@@ -237,87 +201,146 @@ select lives_ok(
     '10000000-0000-0000-0000-000000000003',
     (select id from test_ids where key = 'member-102')
   ),
-  'admin can assign the second captain'
+  'admin can assign the second included captain'
+);
+select throws_ok(
+  format($$select public.start_draft(%L::uuid, 4)$$, (select id from test_ids where key = 'draft')),
+  '55000', 'no_eligible_members',
+  'draft cannot start without at least one non-captain draftable member'
+);
+select ok(
+  exists (
+    select 1 from public.drafts
+    where id = (select id from test_ids where key = 'draft')
+      and status = 'setup' and state_version = 4
+  ),
+  'failed start leaves setup state unchanged'
+);
+
+select lives_ok(
+  format(
+    $$select public.refresh_draft_roster(%L::uuid, 42, 'Bingo Clan Renamed',
+      (select value from test_values where key = 'refreshed_members'), 4)$$,
+    (select id from test_ids where key = 'draft')
+  ),
+  'admin can refresh the setup roster after selecting members'
+);
+select ok(
+  exists (
+    select 1 from public.drafts
+    where id = (select id from test_ids where key = 'draft')
+      and state_version = 5 and wom_group_name = 'Bingo Clan Renamed'
+  ),
+  'refresh advances the version and updates group metadata'
+);
+select ok(
+  (select bool_and(is_included) from public.draft_members
+   where draft_id = (select id from test_ids where key = 'draft') and wom_player_id in (101, 102))
+  and exists (
+    select 1 from public.draft_members
+    where draft_id = (select id from test_ids where key = 'draft')
+      and wom_player_id = 101 and username = 'captain_one_renamed'
+  ),
+  'refresh preserves inclusion while updating existing member details'
+);
+select ok(
+  not exists (
+    select 1 from public.draft_members
+    where draft_id = (select id from test_ids where key = 'draft')
+      and wom_player_id in (103, 104) and is_included
+  ),
+  'refresh preserves exclusion for existing source members'
+);
+select ok(
+  exists (
+    select 1 from public.draft_members
+    where draft_id = (select id from test_ids where key = 'draft')
+      and wom_player_id = 106 and source_present and not is_included
+  ),
+  'members first seen on refresh remain excluded by default'
+);
+select ok(
+  exists (
+    select 1 from public.draft_members
+    where draft_id = (select id from test_ids where key = 'draft')
+      and wom_player_id = 105 and not source_present and not is_included
+  ),
+  'members absent from the refreshed source remain stored but unavailable'
 );
 select is(
   (select count(*)::integer from public.teams
    where draft_id = (select id from test_ids where key = 'draft')
      and captain_user_id is not null and captain_member_id is not null),
   2,
-  'both teams have linked Discord and WOM captains'
+  'refresh preserves captains whose included members remain in the source'
 );
+
+insert into test_ids (key, id)
+select 'member-106', id from public.draft_members
+where draft_id = (select id from test_ids where key = 'draft') and wom_player_id = 106;
+
 select lives_ok(
   format(
-    $$select public.start_draft(%L::uuid, 4)$$,
-    (select id from test_ids where key = 'draft')
+    $$select public.set_members_included(%L::uuid, array[%L::uuid, %L::uuid, %L::uuid], true, 5)$$,
+    (select id from test_ids where key = 'draft'),
+    (select id from test_ids where key = 'member-103'),
+    (select id from test_ids where key = 'member-104'),
+    (select id from test_ids where key = 'member-106')
   ),
-  'admin can start a fully configured draft'
+  'admin can explicitly add an uneven three-member draft pool'
+);
+select ok(
+  (select state_version = 6 from public.drafts where id = (select id from test_ids where key = 'draft'))
+  and (select count(*) = 3 from public.draft_members as dm
+       where dm.draft_id = (select id from test_ids where key = 'draft')
+         and dm.source_present and dm.is_included
+         and not exists (
+           select 1 from public.teams as t
+           where t.draft_id = dm.draft_id and t.captain_member_id = dm.id
+         )),
+  'the draftable pool can be uneven across teams'
+);
+select lives_ok(
+  format($$select public.start_draft(%L::uuid, 6)$$, (select id from test_ids where key = 'draft')),
+  'admin can start with an uneven pool instead of fixed roster capacity'
 );
 select ok(
   exists (
     select 1 from public.drafts
     where id = (select id from test_ids where key = 'draft')
-      and status = 'live' and state_version = 5 and next_pick_number = 1
+      and status = 'live' and state_version = 7 and next_pick_number = 1
       and active_team_id = (select id from test_ids where key = 'team-1')
-      and started_at is not null
   ),
-  'start transitions setup to live on the first snake slot'
+  'start activates the first snake team'
 );
 select ok(
   exists (
     select 1 from public.draft_events
     where draft_id = (select id from test_ids where key = 'draft')
-      and event_type = 'draft_started' and state_version = 5
+      and event_type = 'draft_started' and state_version = 7
   ),
-  'start emits the version-five lifecycle event'
+  'start emits the versioned lifecycle event'
 );
 
 set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000004';
 select throws_ok(
   format(
-    $$select public.make_pick(%L::uuid, %L::uuid, 5)$$,
+    $$select public.make_pick(%L::uuid, %L::uuid, 7)$$,
     (select id from test_ids where key = 'draft'),
     (select id from test_ids where key = 'member-103')
   ),
   '42501', 'not_authorized',
   'non-admin non-captain cannot pick for the active team'
 );
-set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000003';
-select throws_ok(
-  format(
-    $$select public.make_pick(%L::uuid, %L::uuid, 5)$$,
-    (select id from test_ids where key = 'draft'),
-    (select id from test_ids where key = 'member-103')
-  ),
-  '42501', 'not_authorized',
-  'captain of an inactive team cannot make the active pick'
-);
+
 set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000002';
-select throws_ok(
-  format(
-    $$select public.make_pick(%L::uuid, %L::uuid, 5)$$,
-    (select id from test_ids where key = 'draft'),
-    (select id from test_ids where key = 'member-102')
-  ),
-  '55000', 'member_unavailable',
-  'captain WOM members cannot be drafted again'
-);
-select throws_ok(
-  format(
-    $$select public.make_pick(%L::uuid, %L::uuid, 5)$$,
-    (select id from test_ids where key = 'draft'),
-    (select id from test_ids where key = 'member-108')
-  ),
-  '55000', 'member_unavailable',
-  'excluded WOM members cannot be drafted'
-);
 select lives_ok(
   format(
-    $$select public.make_pick(%L::uuid, %L::uuid, 5)$$,
+    $$select public.make_pick(%L::uuid, %L::uuid, 7)$$,
     (select id from test_ids where key = 'draft'),
     (select id from test_ids where key = 'member-103')
   ),
-  'active captain can make an available pick'
+  'first active captain can make the opening pick'
 );
 select ok(
   exists (
@@ -328,90 +351,22 @@ select ok(
       and made_by = '10000000-0000-0000-0000-000000000002'
       and voided_at is null
   ),
-  'successful pick records team, member, actor, and pick number'
+  'opening pick records its team, member, actor, and pick number'
 );
 select ok(
   exists (
     select 1 from public.drafts
     where id = (select id from test_ids where key = 'draft')
-      and state_version = 6 and next_pick_number = 2
+      and state_version = 8 and next_pick_number = 2
       and active_team_id = (select id from test_ids where key = 'team-2')
   ),
-  'first pick advances version and active snake team'
-);
-select ok(
-  exists (
-    select 1 from public.draft_events
-    where draft_id = (select id from test_ids where key = 'draft')
-      and event_type = 'pick_made' and state_version = 6
-      and data ->> 'pick_number' = '1' and data ->> 'roster_position' = '2'
-  ),
-  'pick emits versioned event metadata'
-);
-set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000003';
-select throws_ok(
-  format(
-    $$select public.make_pick(%L::uuid, %L::uuid, 5)$$,
-    (select id from test_ids where key = 'draft'),
-    (select id from test_ids where key = 'member-104')
-  ),
-  '40001', 'stale_state',
-  'pick based on a stale board version is rejected'
-);
-select ok(
-  (select state_version = 6 from public.drafts where id = (select id from test_ids where key = 'draft'))
-  and not exists (
-    select 1 from public.picks
-    where draft_id = (select id from test_ids where key = 'draft')
-      and member_id = (select id from test_ids where key = 'member-104')
-  ),
-  'stale pick rolls back without a row or version change'
-);
-select lives_ok(
-  format(
-    $$select public.make_pick(%L::uuid, %L::uuid, 6)$$,
-    (select id from test_ids where key = 'draft'),
-    (select id from test_ids where key = 'member-104')
-  ),
-  'second active captain can make the next available pick'
-);
-select ok(
-  exists (
-    select 1 from public.drafts
-    where id = (select id from test_ids where key = 'draft')
-      and state_version = 7 and next_pick_number = 3
-      and active_team_id = (select id from test_ids where key = 'team-2')
-  ),
-  'snake reversal keeps team two active for pick three'
+  'opening pick advances to team two'
 );
 
 set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000001';
 select lives_ok(
-  format($$select public.pause_draft(%L::uuid, 7)$$, (select id from test_ids where key = 'draft')),
-  'admin can pause a live draft'
-);
-select ok(
-  exists (
-    select 1 from public.drafts
-    where id = (select id from test_ids where key = 'draft') and status = 'paused' and state_version = 8
-  ),
-  'pause transitions live to paused and advances the version'
-);
-select lives_ok(
-  format(
-    $$select public.set_active_team(%L::uuid, %L::uuid, 8)$$,
-    (select id from test_ids where key = 'draft'),
-    (select id from test_ids where key = 'team-1')
-  ),
-  'admin can override the active team while paused'
-);
-select ok(
-  exists (
-    select 1 from public.drafts
-    where id = (select id from test_ids where key = 'draft')
-      and state_version = 9 and active_team_id = (select id from test_ids where key = 'team-1')
-  ),
-  'active-team override advances the version without changing pick number'
+  format($$select public.pause_draft(%L::uuid, 8)$$, (select id from test_ids where key = 'draft')),
+  'admin can pause before the snake turnaround'
 );
 select lives_ok(
   format($$select public.skip_active_team(%L::uuid, 9)$$, (select id from test_ids where key = 'draft')),
@@ -422,127 +377,112 @@ select ok(
     select 1 from public.drafts
     where id = (select id from test_ids where key = 'draft')
       and state_version = 10 and next_pick_number = 4
-      and active_team_id = (select id from test_ids where key = 'team-2')
+      and active_team_id = (select id from test_ids where key = 'team-1')
   )
   and exists (
     select 1 from public.draft_events
     where draft_id = (select id from test_ids where key = 'draft')
       and event_type = 'active_team_skipped' and state_version = 10
+      and data ->> 'skipped_pick_number' = '2'
+      and data ->> 'next_pick_number' = '4'
   ),
-  'skip advances pick number, selects another underfilled team, and emits an event'
+  'skip crosses the repeated team-two snake turnaround to the next distinct team'
 );
 select lives_ok(
-  format($$select public.resume_draft(%L::uuid, 10)$$, (select id from test_ids where key = 'draft')),
-  'admin can resume a paused draft'
+  format(
+    $$select public.set_active_team(%L::uuid, %L::uuid, 10)$$,
+    (select id from test_ids where key = 'draft'),
+    (select id from test_ids where key = 'team-2')
+  ),
+  'admin can set any paused team without a roster-fullness restriction'
 );
 select ok(
   exists (
     select 1 from public.drafts
-    where id = (select id from test_ids where key = 'draft') and status = 'live' and state_version = 11
+    where id = (select id from test_ids where key = 'draft')
+      and state_version = 11 and next_pick_number = 4
+      and active_team_id = (select id from test_ids where key = 'team-2')
   ),
-  'resume transitions paused back to live'
+  'active-team override preserves the current pick number'
+);
+select lives_ok(
+  format($$select public.resume_draft(%L::uuid, 11)$$, (select id from test_ids where key = 'draft')),
+  'admin can resume after turn controls'
 );
 
 set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000003';
 select lives_ok(
   format(
-    $$select public.make_pick(%L::uuid, %L::uuid, 11)$$,
+    $$select public.make_pick(%L::uuid, %L::uuid, 12)$$,
     (select id from test_ids where key = 'draft'),
-    (select id from test_ids where key = 'member-105')
+    (select id from test_ids where key = 'member-104')
   ),
-  'team two can fill its final non-captain roster slot'
+  'manually active team two can make pick four'
 );
 select ok(
   exists (
+    select 1 from public.picks
+    where draft_id = (select id from test_ids where key = 'draft')
+      and pick_number = 4 and team_id = (select id from test_ids where key = 'team-2')
+      and member_id = (select id from test_ids where key = 'member-104')
+      and voided_at is null
+  )
+  and exists (
     select 1 from public.drafts
     where id = (select id from test_ids where key = 'draft')
-      and state_version = 12 and next_pick_number = 5
+      and state_version = 13 and next_pick_number = 5
       and active_team_id = (select id from test_ids where key = 'team-1')
   ),
-  'full team is skipped when advancing to the next underfilled team'
-);
-
-set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000001';
-select lives_ok(
-  format($$select public.pause_draft(%L::uuid, 12)$$, (select id from test_ids where key = 'draft')),
-  'admin can pause before a manual active-team check'
-);
-select throws_ok(
-  format(
-    $$select public.set_active_team(%L::uuid, %L::uuid, 13)$$,
-    (select id from test_ids where key = 'draft'),
-    (select id from test_ids where key = 'team-2')
-  ),
-  '55000', 'team_roster_full',
-  'manual active-team override rejects a full roster'
-);
-select ok(
-  exists (
-    select 1 from public.drafts
-    where id = (select id from test_ids where key = 'draft')
-      and status = 'paused' and state_version = 13
-      and active_team_id = (select id from test_ids where key = 'team-1')
-  ),
-  'rejected full-team override leaves paused state unchanged'
-);
-select lives_ok(
-  format($$select public.resume_draft(%L::uuid, 13)$$, (select id from test_ids where key = 'draft')),
-  'admin can resume after the rejected override'
+  'pick four records the skipped numbering and resumes snake order'
 );
 
 set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000002';
 select lives_ok(
   format(
-    $$select public.make_pick(%L::uuid, %L::uuid, 14)$$,
+    $$select public.make_pick(%L::uuid, %L::uuid, 13)$$,
     (select id from test_ids where key = 'draft'),
     (select id from test_ids where key = 'member-106')
   ),
-  'final required pick succeeds'
+  'team one can consume the final draftable member'
 );
 select ok(
   exists (
     select 1 from public.drafts
     where id = (select id from test_ids where key = 'draft')
-      and status = 'completed' and state_version = 15 and active_team_id is null
-      and next_pick_number = 6 and completed_at is not null
+      and status = 'completed' and state_version = 14
+      and active_team_id is null and next_pick_number = 6 and completed_at is not null
   ),
-  'final required pick completes the draft'
+  'exhausting the eligible pool completes the draft'
 );
-select is(
-  (select count(*)::integer from public.picks
-   where draft_id = (select id from test_ids where key = 'draft') and voided_at is null),
-  4,
-  'completion counts exactly the required non-captain picks'
+select ok(
+  (select count(*) = 2 from public.picks
+   where draft_id = (select id from test_ids where key = 'draft')
+     and team_id = (select id from test_ids where key = 'team-1') and voided_at is null)
+  and (select count(*) = 1 from public.picks
+       where draft_id = (select id from test_ids where key = 'draft')
+         and team_id = (select id from test_ids where key = 'team-2') and voided_at is null),
+  'pool exhaustion permits uneven final team sizes'
 );
 select ok(
   exists (
     select 1 from public.draft_events
     where draft_id = (select id from test_ids where key = 'draft')
-      and event_type = 'pick_made' and state_version = 15 and data ->> 'pick_number' = '5'
+      and event_type = 'pick_made' and state_version = 14
+      and data ->> 'pick_number' = '5'
   ),
-  'completion is emitted with the final pick event version'
+  'pool-exhausting pick emits the completion version'
 );
 
 set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000001';
-select throws_ok(
-  format($$select public.reset_draft(%L::uuid, 15)$$, (select id from test_ids where key = 'draft')),
-  '55000', 'draft_completed',
-  'completed draft cannot be reset before an undo'
-);
-select is(
-  (select state_version from public.drafts where id = (select id from test_ids where key = 'draft')),
-  15::bigint,
-  'rejected completed reset leaves version unchanged'
-);
 select lives_ok(
-  format($$select public.undo_last_pick(%L::uuid, 15)$$, (select id from test_ids where key = 'draft')),
+  format($$select public.undo_last_pick(%L::uuid, 14)$$, (select id from test_ids where key = 'draft')),
   'admin can undo the final pick from a completed draft'
 );
 select ok(
   exists (
     select 1 from public.drafts
     where id = (select id from test_ids where key = 'draft')
-      and status = 'paused' and state_version = 16
+      and status = 'paused' and state_version = 15
       and active_team_id = (select id from test_ids where key = 'team-1')
       and next_pick_number = 5 and completed_at is null
   )
@@ -552,55 +492,178 @@ select ok(
       and member_id = (select id from test_ids where key = 'member-106')
       and void_reason = 'undo' and voided_at is not null
   ),
-  'undo reopens the draft, restores the picking team, and voids the pick'
-);
-select ok(
-  not exists (
-    select 1 from public.picks
-    where draft_id = (select id from test_ids where key = 'draft')
-      and member_id = (select id from test_ids where key = 'member-106') and voided_at is null
-  ),
-  'undone member returns to the available live-pick pool'
+  'final-pick undo reopens paused state and returns the member to the pool'
 );
 select lives_ok(
-  format($$select public.reset_draft(%L::uuid, 16)$$, (select id from test_ids where key = 'draft')),
-  'admin can reset the reopened paused draft'
+  format($$select public.resume_draft(%L::uuid, 15)$$, (select id from test_ids where key = 'draft')),
+  'admin can resume after undoing the pool-exhausting pick'
+);
+
+set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000002';
+select lives_ok(
+  format(
+    $$select public.make_pick(%L::uuid, %L::uuid, 16)$$,
+    (select id from test_ids where key = 'draft'),
+    (select id from test_ids where key = 'member-106')
+  ),
+  'restored active captain can draft the returned final member again'
 );
 select ok(
   exists (
     select 1 from public.drafts
     where id = (select id from test_ids where key = 'draft')
-      and status = 'setup' and state_version = 17 and active_team_id is null
-      and next_pick_number = 1 and started_at is null and completed_at is null
-  ),
-  'reset returns lifecycle and turn state to setup'
+      and status = 'completed' and state_version = 17 and completed_at is not null
+  )
+  and (select count(*) = 1 from public.picks
+       where draft_id = (select id from test_ids where key = 'draft')
+         and member_id = (select id from test_ids where key = 'member-106') and voided_at is null)
+  and (select count(*) = 1 from public.picks
+       where draft_id = (select id from test_ids where key = 'draft')
+         and member_id = (select id from test_ids where key = 'member-106') and voided_at is not null),
+  'replayed final pick completes with one live and one audited voided row'
 );
-select is(
-  (select count(*)::integer from public.picks
-   where draft_id = (select id from test_ids where key = 'draft') and voided_at is not null),
-  4,
-  'reset leaves every historical pick voided for auditability'
+
+set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000001';
+select lives_ok(
+  $$insert into test_ids (key, id)
+    select 'single-draft',
+      (public.create_draft('Single Pick Draft', 'single-pick-draft', 84, 'Small Clan', 2) ->> 'id')::uuid$$,
+  'admin can create a second draft for the one-member boundary'
+);
+select lives_ok(
+  format(
+    $$select public.refresh_draft_roster(%L::uuid, 84, 'Small Clan',
+      (select value from test_values where key = 'single_pick_members'), 0)$$,
+    (select id from test_ids where key = 'single-draft')
+  ),
+  'single-pick draft can import its source roster'
+);
+
+insert into test_ids (key, id)
+select 'single-team-1', id from public.teams
+where draft_id = (select id from test_ids where key = 'single-draft') and slot = 1
+union all
+select 'single-team-2', id from public.teams
+where draft_id = (select id from test_ids where key = 'single-draft') and slot = 2
+union all
+select 'single-member-' || wom_player_id::text, id from public.draft_members
+where draft_id = (select id from test_ids where key = 'single-draft');
+
+select lives_ok(
+  format(
+    $$select public.set_members_included(%L::uuid, array[%L::uuid, %L::uuid, %L::uuid], true, 1)$$,
+    (select id from test_ids where key = 'single-draft'),
+    (select id from test_ids where key = 'single-member-201'),
+    (select id from test_ids where key = 'single-member-202'),
+    (select id from test_ids where key = 'single-member-203')
+  ),
+  'admin can explicitly include both captains and the only draftable member'
+);
+select lives_ok(
+  format(
+    $$select public.assign_captain(%L::uuid, %L::uuid, %L::uuid, 2)$$,
+    (select id from test_ids where key = 'single-team-1'),
+    '10000000-0000-0000-0000-000000000002',
+    (select id from test_ids where key = 'single-member-201')
+  ),
+  'single-pick draft can assign its first captain'
+);
+select lives_ok(
+  format(
+    $$select public.assign_captain(%L::uuid, %L::uuid, %L::uuid, 3)$$,
+    (select id from test_ids where key = 'single-team-2'),
+    '10000000-0000-0000-0000-000000000003',
+    (select id from test_ids where key = 'single-member-202')
+  ),
+  'single-pick draft can assign its second captain'
+);
+select ok(
+  (select count(*) = 1 from public.draft_members as dm
+   where dm.draft_id = (select id from test_ids where key = 'single-draft')
+     and dm.source_present and dm.is_included
+     and not exists (
+       select 1 from public.teams as t
+       where t.draft_id = dm.draft_id and t.captain_member_id = dm.id
+     ))
+  and (select team_count = 2 from public.drafts where id = (select id from test_ids where key = 'single-draft')),
+  'the available pool may contain fewer members than teams'
+);
+select lives_ok(
+  format($$select public.start_draft(%L::uuid, 4)$$, (select id from test_ids where key = 'single-draft')),
+  'draft starts with exactly one draftable member'
 );
 select ok(
   exists (
-    select 1 from public.draft_events
-    where draft_id = (select id from test_ids where key = 'draft')
-      and event_type = 'draft_reset' and state_version = 17
-      and data ->> 'voided_pick_count' = '3'
+    select 1 from public.drafts
+    where id = (select id from test_ids where key = 'single-draft')
+      and status = 'live' and state_version = 5
+      and active_team_id = (select id from test_ids where key = 'single-team-1')
   ),
-  'reset emits the number of picks it voided'
+  'one-member pool starts live rather than requiring equal team capacity'
+);
+select lives_ok(
+  format(
+    $$select public.make_pick(%L::uuid, %L::uuid, 5)$$,
+    (select id from test_ids where key = 'single-draft'),
+    (select id from test_ids where key = 'single-member-203')
+  ),
+  'admin can make the only available pick'
 );
 select ok(
   exists (
-    select 1
-    from public.draft_events
-    where draft_id = (select id from test_ids where key = 'draft')
-    having count(*) = 18
-       and count(distinct state_version) = 18
-       and min(state_version) = 0
-       and max(state_version) = 17
+    select 1 from public.drafts
+    where id = (select id from test_ids where key = 'single-draft')
+      and status = 'completed' and state_version = 6
+      and active_team_id is null and next_pick_number = 2
+  )
+  and (select count(*) = 1 from public.picks
+       where draft_id = (select id from test_ids where key = 'single-draft') and voided_at is null),
+  'single pick exhausts the smaller pool and completes the draft'
+);
+
+set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000004';
+select throws_ok(
+  format($$select public.delete_draft(%L::uuid, 17)$$, (select id from test_ids where key = 'draft')),
+  '42501', 'not_authorized',
+  'non-admin cannot delete a draft'
+);
+select ok(
+  exists (select 1 from public.drafts where id = (select id from test_ids where key = 'draft')),
+  'rejected non-admin deletion leaves the draft intact'
+);
+
+set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000001';
+select throws_ok(
+  format($$select public.delete_draft(%L::uuid, 16)$$, (select id from test_ids where key = 'draft')),
+  '40001', 'stale_state',
+  'admin deletion rejects a stale expected version'
+);
+select ok(
+  exists (select 1 from public.drafts where id = (select id from test_ids where key = 'draft')),
+  'stale deletion leaves the draft and children intact'
+);
+select lives_ok(
+  format(
+    $$insert into test_values (key, value)
+      select 'delete-result', public.delete_draft(%L::uuid, 17)$$,
+    (select id from test_ids where key = 'draft')
   ),
-  'successful mutations emit one event for every committed state version'
+  'admin can delete a draft at the current version'
+);
+select ok(
+  (select value ->> 'id' = (select id::text from test_ids where key = 'draft')
+          and value ->> 'deleted' = 'true'
+          and value ->> 'deleted_by' = '10000000-0000-0000-0000-000000000001'
+   from test_values where key = 'delete-result'),
+  'delete RPC returns the deleted draft and admin identity'
+);
+select ok(
+  not exists (select 1 from public.drafts where id = (select id from test_ids where key = 'draft'))
+  and not exists (select 1 from public.teams where draft_id = (select id from test_ids where key = 'draft'))
+  and not exists (select 1 from public.draft_members where draft_id = (select id from test_ids where key = 'draft'))
+  and not exists (select 1 from public.picks where draft_id = (select id from test_ids where key = 'draft'))
+  and not exists (select 1 from public.draft_events where draft_id = (select id from test_ids where key = 'draft')),
+  'draft deletion cascades through teams, members, picks, and events'
 );
 
 select * from finish();

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Roboto_Slab } from "next/font/google";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -12,12 +12,18 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const robotoSlab = Roboto_Slab({
+  variable: "--font-roboto-slab",
+  subsets: ["latin"],
+});
+
 export const metadata: Metadata = {
   title: {
-    default: "Bingo Draft",
-    template: "%s · Bingo Draft",
+    default: "Clan of Dads Draft Room",
+    template: "%s · Clan of Dads Draft Room",
   },
-  description: "A live OSRS bingo player draft board.",
+  description:
+    "The Clan of Dads clubhouse for building OSRS bingo squads and running live snake drafts.",
 };
 
 export default function RootLayout({
@@ -28,7 +34,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${robotoSlab.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-slate-950 text-slate-100">{children}</body>
     </html>

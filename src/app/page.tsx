@@ -18,17 +18,18 @@ export default async function HomePage() {
     <div className="min-h-screen">
       <AppHeader userName={name} />
       <main className="mx-auto max-w-7xl px-5 py-10 sm:py-14">
-        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+        <div className="workshop-panel clubhouse-stripe flex flex-col justify-between gap-6 rounded-3xl p-6 sm:flex-row sm:items-end sm:p-8">
           <div>
-            <div className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-emerald-300">
-              <Radio className="h-4 w-4" /> Live draft room
+            <div className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-amber-300">
+              <Radio className="h-4 w-4" /> The Clubhouse
             </div>
-            <h1 className="text-4xl font-bold tracking-tight text-white sm:text-5xl">
-              Pick the squad. Win the board.
+            <h1 className="max-w-3xl text-4xl font-black tracking-tight text-white sm:text-5xl">
+              Build the squad. Bring home the board.
             </h1>
-            <p className="mt-4 max-w-2xl text-lg leading-8 text-slate-400">
-              Import the clan from Wise Old Man, assign captains, and run a
-              synchronized snake draft from any device.
+            <p className="mt-4 max-w-2xl text-lg leading-8 text-slate-300">
+              Pull in the clan from Wise Old Man, choose who is actually showing
+              up, assign captains, and run draft night without the spreadsheet
+              chaos.
             </p>
           </div>
           {isAdmin ? (
@@ -51,14 +52,14 @@ export default async function HomePage() {
           {active.length ? (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {active.map((draft) => (
-                <DraftCard key={draft.id} draft={draft} />
+                <DraftCard key={draft.id} draft={draft} isAdmin={isAdmin} />
               ))}
             </div>
           ) : (
             <div className="rounded-2xl border border-dashed border-white/15 px-6 py-12 text-center text-slate-400">
               {isAdmin
-                ? "Create a draft to start assembling the bingo teams."
-                : "No draft is currently being prepared."}
+                ? "The workbench is clear. Start a draft and build the next set of bingo squads."
+                : "No draft is on the clubhouse board right now."}
             </div>
           )}
         </section>
@@ -68,7 +69,7 @@ export default async function HomePage() {
             <h2 className="mb-5 text-xl font-bold text-white">Completed</h2>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {completed.map((draft) => (
-                <DraftCard key={draft.id} draft={draft} />
+                <DraftCard key={draft.id} draft={draft} isAdmin={isAdmin} />
               ))}
             </div>
           </section>
