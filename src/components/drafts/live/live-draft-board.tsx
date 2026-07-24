@@ -265,6 +265,11 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
                 disabled={!canPick || pending !== null}
                 onClick={() => pick(member)}
                 className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition hover:bg-white/5 disabled:cursor-default"
+                style={
+                  member.group_color
+                    ? { backgroundColor: member.group_color }
+                    : undefined
+                }
               >
                 <span className="min-w-0">
                   <span className="block truncate font-semibold text-white">

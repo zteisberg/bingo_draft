@@ -45,7 +45,10 @@ export default async function DraftSetupPage({
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-300">
-              Setup · {view.draft.wom_group_name}
+              Setup ·{" "}
+              {view.draft.import_source === "text"
+                ? "Text import"
+                : view.draft.wom_group_name}
             </p>
             <h1 className="mt-2 text-4xl font-bold text-white">
               {view.draft.name}

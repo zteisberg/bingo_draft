@@ -84,6 +84,7 @@ export type Database = {
           clan_rank: string;
           display_name: string;
           draft_id: string;
+          group_color: string | null;
           id: string;
           imported_at: string;
           is_included: boolean;
@@ -97,6 +98,7 @@ export type Database = {
           clan_rank: string;
           display_name: string;
           draft_id: string;
+          group_color?: string | null;
           id?: string;
           imported_at?: string;
           is_included?: boolean;
@@ -110,6 +112,7 @@ export type Database = {
           clan_rank?: string;
           display_name?: string;
           draft_id?: string;
+          group_color?: string | null;
           id?: string;
           imported_at?: string;
           is_included?: boolean;
@@ -136,6 +139,7 @@ export type Database = {
           created_at: string;
           created_by: string;
           id: string;
+          import_source: string;
           name: string;
           next_pick_number: number;
           slug: string;
@@ -154,6 +158,7 @@ export type Database = {
           created_at?: string;
           created_by: string;
           id?: string;
+          import_source?: string;
           name: string;
           next_pick_number?: number;
           slug: string;
@@ -172,6 +177,7 @@ export type Database = {
           created_at?: string;
           created_by?: string;
           id?: string;
+          import_source?: string;
           name?: string;
           next_pick_number?: number;
           slug?: string;
@@ -385,6 +391,15 @@ export type Database = {
           p_team_count: number;
           p_wom_group_id: number;
           p_wom_group_name: string;
+        };
+        Returns: Json;
+      };
+      create_text_draft: {
+        Args: {
+          p_members: Json;
+          p_name: string;
+          p_slug: string;
+          p_team_count: number;
         };
         Returns: Json;
       };

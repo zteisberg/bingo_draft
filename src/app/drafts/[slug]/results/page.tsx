@@ -52,6 +52,12 @@ export default async function ResultsPage({
             </div>
             <div className="flex flex-col gap-3">
               <a
+                href={`/drafts/${slug}/export/text`}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-3 font-bold text-slate-950 hover:bg-amber-300"
+              >
+                <Download className="h-5 w-5" /> Export draft list
+              </a>
+              <a
                 href={`/drafts/${slug}/export/csv`}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-3 font-bold text-slate-950 hover:bg-slate-100"
               >

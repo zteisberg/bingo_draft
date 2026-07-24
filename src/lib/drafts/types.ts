@@ -14,6 +14,7 @@ export type Draft = {
   name: string;
   wom_group_id: number;
   wom_group_name: string;
+  import_source: "wom" | "text";
   team_count: number;
   status: DraftStatus;
   active_team_id: string | null;
@@ -33,6 +34,7 @@ export type DraftMember = {
   display_name: string;
   normalized_name: string;
   clan_rank: string;
+  group_color: string | null;
   source_present: boolean;
   is_included: boolean;
 };

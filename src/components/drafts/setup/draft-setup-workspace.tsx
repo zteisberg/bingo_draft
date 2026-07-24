@@ -86,7 +86,7 @@ export function DraftSetupWorkspace({ view }: { view: DraftView }) {
                 {draftableCount} draftable
               </p>
             </div>
-            {view.isAdmin ? (
+            {view.isAdmin && view.draft.import_source === "wom" ? (
               <button
                 type="button"
                 onClick={refreshRoster}
@@ -120,6 +120,11 @@ export function DraftSetupWorkspace({ view }: { view: DraftView }) {
                 <div
                   key={member.id}
                   className="flex items-center gap-4 px-5 py-3.5"
+                  style={
+                    member.group_color
+                      ? { backgroundColor: member.group_color }
+                      : undefined
+                  }
                 >
                   {view.isAdmin ? (
                     <button
