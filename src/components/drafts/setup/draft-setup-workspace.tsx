@@ -18,7 +18,8 @@ export function DraftSetupWorkspace({ view }: { view: DraftView }) {
   const included = view.members.filter(
     (member) => member.is_included && member.source_present,
   );
-  const visibleMembers = view.isAdmin ? view.members : included;
+  const canEditPool = view.isAdmin && !view.draft.parent_draft_id;
+  const visibleMembers = canEditPool ? view.members : included;
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return visibleMembers;
@@ -86,7 +87,7 @@ export function DraftSetupWorkspace({ view }: { view: DraftView }) {
                 {draftableCount} draftable
               </p>
             </div>
-            {view.isAdmin && view.draft.import_source === "wom" ? (
+            {canEditPool && view.draft.import_source === "wom" ? (
               <button
                 type="button"
                 onClick={refreshRoster}
@@ -126,7 +127,7 @@ export function DraftSetupWorkspace({ view }: { view: DraftView }) {
                       : undefined
                   }
                 >
-                  {view.isAdmin ? (
+                  {canEditPool ? (
                     <button
                       type="button"
                       aria-label={`${member.is_included ? "Exclude" : "Include"} ${member.display_name}`}

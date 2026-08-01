@@ -3,6 +3,7 @@ import { ArrowLeft, Crown, Download, Trophy } from "lucide-react";
 import { AppHeader } from "@/components/app-header";
 import { CompletedDraftControls } from "@/components/drafts/results/completed-draft-controls";
 import { DiscordExport } from "@/components/drafts/results/discord-export";
+import { FantasyDraftControls } from "@/components/drafts/results/fantasy-draft-controls";
 import { getDraftView } from "@/lib/drafts/queries";
 import { buildDiscordDraft } from "@/lib/exports/discord";
 
@@ -15,6 +16,9 @@ export default async function ResultsPage({
   const view = await getDraftView(slug);
   const currentProfile = view.profiles.find(
     (profile) => profile.user_id === view.currentUserId,
+  );
+  const mainDraft = view.relatedDrafts.find(
+    (draft) => draft.id === (view.draft.parent_draft_id || view.draft.id),
   );
 
   return (
@@ -49,6 +53,11 @@ export default async function ResultsPage({
                 {view.draft.wom_group_name} · {view.picks.length} drafted
                 players
               </p>
+              {view.draft.parent_draft_id && mainDraft ? (
+                <Link href={`/drafts/${mainDraft.slug}/results`} className="mt-2 inline-block text-sm font-semibold text-violet-300 hover:text-violet-200">
+                  Fantasy draft of {mainDraft.name}
+                </Link>
+              ) : null}
             </div>
             <div className="flex flex-col gap-3">
               <a
@@ -84,7 +93,12 @@ export default async function ResultsPage({
                 key={team.id}
                 className="rounded-2xl border border-white/10 bg-white/[0.035] p-6"
               >
-                <h2 className="text-2xl font-bold text-white">{team.name}</h2>
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="text-2xl font-bold text-white">{team.name}</h2>
+                  {view.draft.parent_draft_id ? (
+                    <span className="rounded-full bg-violet-400/10 px-3 py-1 text-lg font-black text-violet-200">{team.score ?? 0} pts</span>
+                  ) : null}
+                </div>
                 <p className="mt-1 text-sm text-slate-500">
                   Captain:{" "}
                   {team.captain?.discord_global_name ||
@@ -98,6 +112,7 @@ export default async function ResultsPage({
                     rank={team.captainMember?.clan_rank}
                     note="Captain"
                     captain
+                    points={view.draft.parent_draft_id ? team.captainMember?.points : undefined}
                   />
                   {picks.map((pick, index) => (
                     <ResultPlayer
@@ -106,6 +121,7 @@ export default async function ResultsPage({
                       name={pick.member?.display_name || "Unknown"}
                       rank={pick.member?.clan_rank}
                       note={`#${pick.pick_number} overall`}
+                      points={view.draft.parent_draft_id ? pick.member?.points : undefined}
                     />
                   ))}
                 </ol>
@@ -113,6 +129,8 @@ export default async function ResultsPage({
             );
           })}
         </section>
+
+        {!view.draft.parent_draft_id ? <FantasyDraftControls view={view} /> : null}
 
         <section className="mt-10">
           <h2 className="text-2xl font-bold text-white">Share in Discord</h2>
@@ -132,12 +150,14 @@ function ResultPlayer({
   rank,
   note,
   captain = false,
+  points,
 }: {
   position?: number;
   name: string;
   rank?: string;
   note: string;
   captain?: boolean;
+  points?: number;
 }) {
   return (
     <li className="flex items-center gap-3 rounded-xl bg-slate-950/60 px-4 py-3">
@@ -156,7 +176,10 @@ function ResultPlayer({
           </span>
         ) : null}
       </span>
-      <span className="text-xs text-slate-500">{note}</span>
+      <span className="text-right text-xs text-slate-500">
+        {points !== undefined ? <strong className="block text-sm text-violet-200">{points} pts</strong> : null}
+        {note}
+      </span>
     </li>
   );
 }

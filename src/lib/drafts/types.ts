@@ -15,6 +15,7 @@ export type Draft = {
   wom_group_id: number;
   wom_group_name: string;
   import_source: "wom" | "text";
+  parent_draft_id: string | null;
   team_count: number;
   status: DraftStatus;
   active_team_id: string | null;
@@ -37,6 +38,8 @@ export type DraftMember = {
   group_color: string | null;
   source_present: boolean;
   is_included: boolean;
+  source_member_id: string | null;
+  points: number;
 };
 
 export type Team = {
@@ -49,6 +52,7 @@ export type Team = {
   captain_member_id: string | null;
   captain?: Profile | null;
   captainMember?: DraftMember | null;
+  score?: number;
 };
 
 export type Pick = {
@@ -70,6 +74,7 @@ export type DraftView = {
   members: DraftMember[];
   picks: Pick[];
   profiles: Profile[];
+  relatedDrafts: Draft[];
   isAdmin: boolean;
   currentUserId: string | null;
 };

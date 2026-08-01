@@ -51,7 +51,8 @@ export async function getDraftView(slug: string): Promise<DraftView> {
   if (!draftData) notFound();
   const draft = draftData as Draft;
 
-  const [teamsResult, membersResult, picksResult] = await Promise.all([
+  const rootDraftId = draft.parent_draft_id || draft.id;
+  const [teamsResult, membersResult, picksResult, relatedDraftsResult, rootMembersResult] = await Promise.all([
     supabase.from("teams").select("*").eq("draft_id", draft.id).order("slot"),
     supabase
       .from("draft_members")
@@ -64,9 +65,18 @@ export async function getDraftView(slug: string): Promise<DraftView> {
       .eq("draft_id", draft.id)
       .is("voided_at", null)
       .order("pick_number"),
+    supabase
+      .from("drafts")
+      .select("*")
+      .or(`id.eq.${rootDraftId},parent_draft_id.eq.${rootDraftId}`)
+      .order("created_at"),
+    supabase
+      .from("draft_members")
+      .select("id,points")
+      .eq("draft_id", rootDraftId),
   ]);
 
-  for (const result of [teamsResult, membersResult, picksResult]) {
+  for (const result of [teamsResult, membersResult, picksResult, relatedDraftsResult, rootMembersResult]) {
     if (result.error) throw result.error;
   }
 
@@ -75,20 +85,36 @@ export async function getDraftView(slug: string): Promise<DraftView> {
     : { data: [], error: null };
   if (profilesResult.error) throw profilesResult.error;
 
-  const members = (membersResult.data || []) as DraftMember[];
+  const rootPoints = new Map(
+    (rootMembersResult.data || []).map((member) => [member.id, Number(member.points)]),
+  );
+  const members = ((membersResult.data || []) as DraftMember[]).map((member) => ({
+    ...member,
+    points: draft.parent_draft_id
+      ? rootPoints.get(member.source_member_id || "") || 0
+      : Number(member.points),
+  }));
   const profiles = (profilesResult.data || []) as Profile[];
   const memberMap = new Map(members.map((member) => [member.id, member]));
   const profileMap = new Map(
     profiles.map((profile) => [profile.user_id, profile]),
   );
-  const teams = ((teamsResult.data || []) as Team[]).map((team) => ({
+  const rawTeams = (teamsResult.data || []) as Team[];
+  const teamMemberIds = new Map<string, string[]>();
+  for (const team of rawTeams) {
+    teamMemberIds.set(team.id, team.captain_member_id ? [team.captain_member_id] : []);
+  }
+  for (const pick of (picksResult.data || []) as Pick[]) {
+    teamMemberIds.get(pick.team_id)?.push(pick.member_id);
+  }
+  const teams = rawTeams.map((team) => ({
     ...team,
-    captain: team.captain_user_id
-      ? profileMap.get(team.captain_user_id) || null
-      : null,
-    captainMember: team.captain_member_id
-      ? memberMap.get(team.captain_member_id) || null
-      : null,
+    captain: team.captain_user_id ? profileMap.get(team.captain_user_id) || null : null,
+    captainMember: team.captain_member_id ? memberMap.get(team.captain_member_id) || null : null,
+    score: (teamMemberIds.get(team.id) || []).reduce(
+      (total, memberId) => total + (memberMap.get(memberId)?.points || 0),
+      0,
+    ),
   }));
   const teamMap = new Map(teams.map((team) => [team.id, team]));
   const picks = ((picksResult.data || []) as Pick[]).map((pick) => ({
@@ -103,6 +129,7 @@ export async function getDraftView(slug: string): Promise<DraftView> {
     members,
     picks,
     profiles,
+    relatedDrafts: (relatedDraftsResult.data || []) as Draft[],
     isAdmin: user ? await getIsAdmin(supabase) : false,
     currentUserId: user?.id || null,
   };

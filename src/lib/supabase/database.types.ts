@@ -89,6 +89,8 @@ export type Database = {
           imported_at: string;
           is_included: boolean;
           normalized_name: string;
+          points: number;
+          source_member_id: string | null;
           source_present: boolean;
           updated_at: string;
           username: string;
@@ -103,6 +105,8 @@ export type Database = {
           imported_at?: string;
           is_included?: boolean;
           normalized_name: string;
+          points?: number;
+          source_member_id?: string | null;
           source_present?: boolean;
           updated_at?: string;
           username: string;
@@ -117,6 +121,8 @@ export type Database = {
           imported_at?: string;
           is_included?: boolean;
           normalized_name?: string;
+          points?: number;
+          source_member_id?: string | null;
           source_present?: boolean;
           updated_at?: string;
           username?: string;
@@ -128,6 +134,13 @@ export type Database = {
             columns: ["draft_id"];
             isOneToOne: false;
             referencedRelation: "drafts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "draft_members_source_member_id_fkey";
+            columns: ["source_member_id"];
+            isOneToOne: false;
+            referencedRelation: "draft_members";
             referencedColumns: ["id"];
           },
         ];
@@ -142,6 +155,7 @@ export type Database = {
           import_source: string;
           name: string;
           next_pick_number: number;
+          parent_draft_id: string | null;
           slug: string;
           snapshot_refreshed_at: string | null;
           started_at: string | null;
@@ -161,6 +175,7 @@ export type Database = {
           import_source?: string;
           name: string;
           next_pick_number?: number;
+          parent_draft_id?: string | null;
           slug: string;
           snapshot_refreshed_at?: string | null;
           started_at?: string | null;
@@ -180,6 +195,7 @@ export type Database = {
           import_source?: string;
           name?: string;
           next_pick_number?: number;
+          parent_draft_id?: string | null;
           slug?: string;
           snapshot_refreshed_at?: string | null;
           started_at?: string | null;
@@ -197,6 +213,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "teams";
             referencedColumns: ["id", "draft_id"];
+          },
+          {
+            foreignKeyName: "drafts_parent_draft_id_fkey";
+            columns: ["parent_draft_id"];
+            isOneToOne: false;
+            referencedRelation: "drafts";
+            referencedColumns: ["id"];
           },
           {
             foreignKeyName: "drafts_created_by_fkey";
@@ -394,6 +417,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      create_subdraft: {
+        Args: {
+          p_name: string;
+          p_parent_draft_id: string;
+          p_slug: string;
+          p_team_count: number;
+        };
+        Returns: Json;
+      };
       create_text_draft: {
         Args: {
           p_members: Json;
@@ -452,6 +484,15 @@ export type Database = {
           p_expected_version: number;
           p_included: boolean;
           p_member_ids: string[];
+        };
+        Returns: Json;
+      };
+      set_member_points: {
+        Args: {
+          p_draft_id: string;
+          p_expected_version: number;
+          p_member_id: string;
+          p_points: number;
         };
         Returns: Json;
       };

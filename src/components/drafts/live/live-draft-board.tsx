@@ -318,7 +318,10 @@ export function LiveDraftBoard({ view }: { view: DraftView }) {
                         />
                         <span className="truncate">{team.name}</span>
                       </h3>
-                      <span className="text-xs text-slate-500">
+                      <span className="text-right text-xs text-slate-500">
+                        {view.draft.parent_draft_id ? (
+                          <strong className="block text-base text-violet-200">{team.score ?? 0} pts</strong>
+                        ) : null}
                         {teamPicks.length === 0
                           ? "Captain only"
                           : `Captain + ${teamPicks.length} ${teamPicks.length === 1 ? "pick" : "picks"}`}

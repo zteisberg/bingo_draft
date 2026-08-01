@@ -33,7 +33,7 @@ export function DraftCard({
         </div>
         <div className="mt-6 flex items-center gap-2 text-sm text-slate-300">
           <Users className="h-4 w-4 text-slate-500" />
-          {draft.team_count} teams · pool-driven rosters
+          {draft.team_count} teams · {draft.parent_draft_id ? "fantasy draft" : "main draft"}
         </div>
       </Link>
       {isAdmin ? (
